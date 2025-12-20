@@ -65,6 +65,7 @@ public class PlayerMovementController : MonoBehaviour
     private int jumps;
 
     private Vector3 smoothDampvelocity = Vector3.zero;
+    private Vector3 cleanForwardCamera;
 
     public MovementState state;
 
@@ -216,10 +217,7 @@ public class PlayerMovementController : MonoBehaviour
         if (_dashing) return;
         if (diving) return;
         Move();
-        if (moveDirection != Vector3.zero)
-        {
-            SmoothRotateForward();
-        }
+        SmoothRotateForward();
     }
 
     public void SetupFollower(Transform follower)
@@ -228,11 +226,12 @@ public class PlayerMovementController : MonoBehaviour
         cameraOrientation = follower;
         slopeDetectorFront = follower;
         slopeDetectorBack = follower;
-    }
+    } 
 
     private void SmoothRotateForward()
     {
-        transform.forward = Vector3.SmoothDamp(transform.forward, moveDirection, ref smoothDampvelocity, smoothFollowMoveDirectionFactor);
+        cleanForwardCamera = Camera.main.transform.forward;
+        transform.forward = Vector3.SmoothDamp(transform.forward, cleanForwardCamera, ref smoothDampvelocity, smoothFollowMoveDirectionFactor * Time.deltaTime);
     }
 
     private void GetInputsActions()

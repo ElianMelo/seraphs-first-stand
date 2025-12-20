@@ -30,6 +30,7 @@ public class MouseRotator : MonoBehaviour
     private void Start()
     {
         initialRotationPower = rotationPower;
+        Cursor.lockState = CursorLockMode.Locked;
     }
 
     public void SetupRotationPower(float power)
@@ -41,10 +42,10 @@ public class MouseRotator : MonoBehaviour
     private void FixedUpdate()
     {
         //if (!SystemManager.Instance.GameStarted) return;
-        //if (Input.GetKeyDown(KeyCode.F))
-        //{
-        //    Cursor.lockState = Cursor.lockState == CursorLockMode.Locked ? CursorLockMode.None : CursorLockMode.Locked;
-        //}
+        if (Input.GetKeyDown(KeyCode.F))
+        {
+            Cursor.lockState = Cursor.lockState == CursorLockMode.Locked ? CursorLockMode.None : CursorLockMode.Locked;
+        }
         _look = new Vector2(Input.GetAxis("Mouse X"), Input.GetAxis("Mouse Y") * -1);
         #region Player Based Rotation
 
