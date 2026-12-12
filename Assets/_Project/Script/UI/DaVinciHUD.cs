@@ -2,7 +2,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Drives the HUD: scan circle, lock marker, health scale, wave and kill notes. Styled like
+// Drives the HUD: scan circle, lock marker, health scale, level and XP, wave and kill notes. Styled like
 // Leonardo's chalk studies on dark prepared paper: warm white and sanguine strokes over soft dark
 // scrims, so text keeps its contrast whatever sky or swarm is behind it.
 public class DaVinciHUD : MonoBehaviour
@@ -35,6 +35,13 @@ public class DaVinciHUD : MonoBehaviour
     public RawImage bannerScrim;
     public RawImage hintScrim;
 
+    [Header("Experience (built under the health scale at runtime if left empty)")]
+    public InkHealthBar xpBar;
+    public Text levelText;
+    public Text xpText;
+    public Color xpFillColor = new(0.98f, 0.8f, 0.35f, 0.95f);
+    public Color levelUpColor = new(1f, 0.84f, 0.4f, 1f);
+
     [Header("Look")]
     public Color vignetteColor = new(0.33f, 0.21f, 0.1f, 0.18f);
     public Color scrimColor = new(0.07f, 0.055f, 0.045f, 0.62f);
@@ -56,9 +63,14 @@ public class DaVinciHUD : MonoBehaviour
     private float hintTime;
     private float gameOverAlpha;
     private Vector3 targetAim;
+    private PlayerExperience experience;
+    private float xpTargetFill;
+    private float levelPunch;
+    private Color levelInk;
 
     private void Awake()
     {
+        if (!xpBar && healthBar) BuildExperienceUI();
         ApplyFont();
         if (vignette) vignette.texture = ParchmentTextures.Vignette(256);
         var scrimTex = ParchmentTextures.Scrim(128, 64);
@@ -80,6 +92,62 @@ public class DaVinciHUD : MonoBehaviour
         if (!bodyFont) bodyFont = OsFont(osBodyFontPreference);
         foreach (var t in GetComponentsInChildren<Text>(true))
             t.font = displayTexts.Contains(t) ? font : bodyFont;
+        if (levelText) levelText.font = font;
+        if (xpText) xpText.font = bodyFont;
+    }
+
+    // Level label, XP count and a gold-hatched scale just under the health scale. The note that
+    // holds them grows to fit, so its scrim stays behind the new rows.
+    private void BuildExperienceUI()
+    {
+        var hb = healthBar.rectTransform;
+        var parent = (RectTransform)hb.parent;
+        const float extra = 62f;
+        parent.sizeDelta += new Vector2(0f, extra);
+
+        float x = hb.anchoredPosition.x;
+        float y = hb.anchoredPosition.y - hb.sizeDelta.y;
+        float w = hb.sizeDelta.x;
+        Color ink = healthBar.color;
+
+        levelText = MakeText("LivelloLabel", parent, new(x, y - 14f), new(w * 0.6f, 42f), 30, TextAnchor.MiddleLeft, ink);
+        levelText.text = "Livello I";
+        xpText = MakeText("GraziaValue", parent, new(x + w * 0.4f, y - 14f), new(w * 0.6f, 42f), 22, TextAnchor.MiddleRight,
+            new Color(ink.r, ink.g, ink.b, 0.8f));
+        xpText.text = "0 / 0";
+
+        var go = new GameObject("GraziaScale", typeof(RectTransform), typeof(CanvasRenderer), typeof(InkHealthBar));
+        go.layer = parent.gameObject.layer;
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new(x, y - 62f);
+        rt.sizeDelta = new(w, 12f);
+        xpBar = go.GetComponent<InkHealthBar>();
+        xpBar.color = healthBar.color;
+        xpBar.fillColor = xpFillColor;
+        xpBar.raycastTarget = false;
+        xpBar.fill = xpBar.ghostFill = 0f;
+    }
+
+    private static Text MakeText(string name, Transform parent, Vector2 pos, Vector2 size, int fontSize, TextAnchor align, Color color)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+        go.layer = parent.gameObject.layer;
+        var rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+        var t = go.GetComponent<Text>();
+        t.fontSize = fontSize;
+        t.alignment = align;
+        t.color = color;
+        t.raycastTarget = false;
+        t.horizontalOverflow = HorizontalWrapMode.Overflow;
+        t.verticalOverflow = VerticalWrapMode.Overflow;
+        return t;
     }
 
     private static Font OsFont(string[] preference)
@@ -110,6 +178,14 @@ public class DaVinciHUD : MonoBehaviour
             spawner.OnWaveStarted += HandleWave;
             spawner.OnKillsChanged += k => killsText.text = $"angeli caduti · {k}";
         }
+        experience = health ? health.GetComponent<PlayerExperience>() : FindFirstObjectByType<PlayerExperience>();
+        if (levelText) levelInk = levelText.color;
+        if (experience)
+        {
+            experience.OnXpChanged += HandleXp;
+            experience.OnLevelUp += HandleLevelUp;
+            HandleXp(experience.Xp, experience.XpToNext, experience.Level);
+        }
         waveText.text = "Onda —";
         killsText.text = "angeli caduti · 0";
         bannerText.color = Fade(bannerText.color, 0f);
@@ -122,6 +198,19 @@ public class DaVinciHUD : MonoBehaviour
         targetFill = max > 0f ? current / max : 0f;
         ghostDelay = 0.5f;
         healthValue.text = $"{Mathf.CeilToInt(current)}";
+    }
+
+    private void HandleXp(float xp, float toNext, int level)
+    {
+        xpTargetFill = toNext > 0f ? Mathf.Clamp01(xp / toNext) : 0f;
+        if (levelText) levelText.text = $"Livello {ToRoman(level)}";
+        if (xpText) xpText.text = $"{Mathf.FloorToInt(xp)} / {Mathf.CeilToInt(toNext)}";
+    }
+
+    private void HandleLevelUp(int level)
+    {
+        levelPunch = 1f;
+        if (xpBar) xpBar.fill = 0f; // the scale empties and refills from the new level's start
     }
 
     private void HandleWave(int wave)
@@ -140,6 +229,7 @@ public class DaVinciHUD : MonoBehaviour
 
         UpdateReticle(dt);
         UpdateHealth(dt);
+        UpdateExperience(dt);
         UpdateBanner(dt);
         UpdateEffects(dt);
     }
@@ -212,6 +302,28 @@ public class DaVinciHUD : MonoBehaviour
             healthBar.fill = shown;
             healthBar.ghostFill = ghostFill;
             healthBar.Refresh();
+        }
+    }
+
+    private void UpdateExperience(float dt)
+    {
+        levelPunch = Mathf.MoveTowards(levelPunch, 0f, dt * 0.8f);
+        float k = levelPunch * levelPunch;
+        if (xpBar)
+        {
+            float shown = Mathf.MoveTowards(xpBar.fill, xpTargetFill, dt * 1.5f);
+            float ghost = Mathf.Max(shown, k); // the whole scale glows faintly for a moment on level up
+            if (!Mathf.Approximately(shown, xpBar.fill) || !Mathf.Approximately(ghost, xpBar.ghostFill))
+            {
+                xpBar.fill = shown;
+                xpBar.ghostFill = ghost;
+                xpBar.Refresh();
+            }
+        }
+        if (levelText)
+        {
+            levelText.color = Color.Lerp(levelInk, levelUpColor, k);
+            levelText.rectTransform.localScale = Vector3.one * (1f + 0.3f * k);
         }
     }
 

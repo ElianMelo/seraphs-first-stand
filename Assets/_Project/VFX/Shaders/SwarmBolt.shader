@@ -1,7 +1,9 @@
 // Procedural, GPU-instanced projectiles for ProjectileSwarm. One draw call renders every bolt:
 // each instance reads its data from _Bolts and expands 6 vertices into a camera-facing quad
 // stretched along its flight direction (glowing head + tapered tail).
-//   kind 1 = prismatic player orb, 2 = angel shot, 3 = hit flash.
+//   kind 1 = prismatic player orb, 2 = angel shot, 3 = hit flash, 4 = XP mote.
+// Blending is premultiplied alpha: kinds that return alpha 0 are purely additive glows, while
+// angel shots return coverage in alpha so their dark red body darkens what is behind them.
 Shader "Seraph/SwarmBolt"
 {
     Properties
@@ -9,7 +11,10 @@ Shader "Seraph/SwarmBolt"
         _OrbIntensity ("Orb Intensity", Float) = 3
         _OrbCore ("Orb White Core", Float) = 2
         _HueSpeed ("Hue Speed", Float) = 1.2
-        [HDR] _ShotColor ("Angel Shot Color", Color) = (2.4, 1.1, 0.35, 1)
+        _ShotColor ("Angel Shot Body (dark red)", Color) = (0.22, 0.01, 0.015, 1)
+        [HDR] _ShotCore ("Angel Shot Ember Core", Color) = (1.1, 0.06, 0.03, 1)
+        _ShotOpacity ("Angel Shot Opacity", Range(0, 1)) = 0.92
+        [HDR] _XpColor ("XP Mote Color", Color) = (2.4, 1.55, 0.4, 1)
         _FlashIntensity ("Flash Intensity", Float) = 3
     }
 
@@ -21,7 +26,7 @@ Shader "Seraph/SwarmBolt"
         {
             Name "Forward"
             Tags { "LightMode" = "UniversalForward" }
-            Blend One One
+            Blend One OneMinusSrcAlpha
             ZWrite Off
             ZTest LEqual
             Cull Off
@@ -47,7 +52,8 @@ Shader "Seraph/SwarmBolt"
             StructuredBuffer<Bolt> _Bolts;
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _ShotColor;
+                float4 _ShotColor, _ShotCore, _XpColor;
+                float _ShotOpacity;
                 float _OrbIntensity, _OrbCore, _HueSpeed, _FlashIntensity;
             CBUFFER_END
 
@@ -76,7 +82,7 @@ Shader "Seraph/SwarmBolt"
                 float s = b.size;
                 float tail = 0;
                 float3 along, across;
-                if (b.kind > 2.5)
+                if (abs(b.kind - 3) < 0.5)
                 {
                     // Flash: camera-facing square that swells as it fades.
                     s *= lerp(0.5, 1.4, lifeT);
@@ -111,7 +117,7 @@ Shader "Seraph/SwarmBolt"
                 float kind = i.info.x, lifeT = i.info.y, seed = i.info.z, age = i.info.w;
                 float r = length(float2(a, x)) / s;
 
-                if (kind > 2.5)
+                if (abs(kind - 3) < 0.5)
                 {
                     float fade = (1 - lifeT) * (1 - lifeT);
                     float ring = exp(-pow((r - lerp(0.25, 0.85, lifeT)) * 9.0, 2.0));
@@ -138,9 +144,19 @@ Shader "Seraph/SwarmBolt"
                     float3 rainbow = lerp(PrismRainbow(seed + _Time.y * _HueSpeed + along01 * 1.6 + r * 0.8), 1.0, 0.1);
                     col = (rainbow * (halo * 0.8 + tailGlow) + core * _OrbCore) * _OrbIntensity;
                 }
+                else if (kind > 3.5)
+                {
+                    float twinkle = 0.75 + 0.25 * sin(age * 18.0 + seed * 40.0);
+                    col = _XpColor.rgb * (halo * 0.9 + tailGlow * 0.7) * twinkle + core * float3(1.0, 0.95, 0.8) * 1.5;
+                }
                 else
                 {
-                    col = _ShotColor.rgb * (halo * 0.7 + tailGlow * 0.8) + core * float3(1.0, 0.9, 0.7) * 2.0;
+                    // Opaque-ish dark red body with a dim ember at the head: reads as a dark
+                    // streak against the sky, unlike the bright white player orbs.
+                    float body = saturate(halo * 1.4 + tailGlow);
+                    float fade = spawnFade * endFade;
+                    col = _ShotColor.rgb * body + _ShotCore.rgb * core;
+                    return half4(col * fade, body * _ShotOpacity * fade);
                 }
                 return half4(col * spawnFade * endFade, 0);
             }

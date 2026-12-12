@@ -5,7 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
-// Every projectile in the game (the player's prismatic orbs, angel shots and hit flashes) as
+// Every projectile in the game (the player's prismatic orbs, angel shots, hit flashes and XP motes) as
 // structs in one slot array. Flight, homing and angel hits run in a Burst job; world and player
 // hits come from one batched SpherecastCommand; everything is drawn in a single procedural
 // GPU draw (see SwarmBolt.shader) from a structured buffer.
@@ -14,7 +14,7 @@ public class ProjectileSwarm : MonoBehaviour
 {
     public static ProjectileSwarm Instance { get; private set; }
 
-    public const int KindFree = 0, KindOrb = 1, KindAngelShot = 2, KindFlash = 3;
+    public const int KindFree = 0, KindOrb = 1, KindAngelShot = 2, KindFlash = 3, KindXp = 4;
 
     [Header("Capacity")]
     public int capacity = 4096;
@@ -48,6 +48,23 @@ public class ProjectileSwarm : MonoBehaviour
     public float shotTrailTime = 0.3f;
     public float shotCastRadius = 0.3f;
 
+    [Header("Experience motes")]
+    [Tooltip("XP each fallen angel is worth, split across its motes.")]
+    public float xpPerKill = 1f;
+    public int motesPerKill = 3;
+    [Tooltip("Above this many live motes, each kill drops a single mote (same total XP).")]
+    public int moteSoftCap = 400;
+    public Vector2 moteBurstSpeed = new(6f, 13f);
+    [Tooltip("Seconds the motes scatter before they start flying to the player.")]
+    public float moteScatterTime = 0.45f;
+    public float moteDrag = 4f;
+    public float moteAcceleration = 45f;
+    public float moteMaxSpeed = 50f;
+    public float motePickupRadius = 1.2f;
+    public float moteSize = 0.16f;
+    public float moteTrailTime = 0.05f;
+    public float moteLifetime = 20f;
+
     [Header("Collision")]
     public LayerMask worldMask = ~0;
 
@@ -63,6 +80,7 @@ public class ProjectileSwarm : MonoBehaviour
     public int AliveCount { get; private set; }
     public int OrbCount { get; private set; }
     public int ShotCount { get; private set; }
+    public int MoteCount { get; private set; }
     // Running totals of how orbs ended, for the F3 overlay and debugging.
     public int OrbHitsAngel { get; private set; }
     public int OrbHitsWorld { get; private set; }
@@ -101,7 +119,7 @@ public class ProjectileSwarm : MonoBehaviour
         public float life;
     }
 
-    private enum HitType { Expire, HitAngel, HitPlayer, HitWorld }
+    private enum HitType { Expire, HitAngel, HitPlayer, HitWorld, Collect }
 
     private struct HitEvent
     {
@@ -128,7 +146,7 @@ public class ProjectileSwarm : MonoBehaviour
     private readonly Stack<int> freeSlots = new();
     private VfxPool impactPool;
     private int playerCollidersFrame = -1000;
-    private float nextImpactTime, nextPlayerImpactTime;
+    private float nextImpactTime, nextPlayerImpactTime, nextCollectFlashTime;
     private NativeArray<AngelSwarm.Angel> noAngels;
     private NativeArray<float> incoming;   // damage of orbs currently homing on each angel slot
     private NativeArray<float> noIncoming;
@@ -155,6 +173,9 @@ public class ProjectileSwarm : MonoBehaviour
         for (int i = capacity - 1; i >= 0; i--) freeSlots.Push(i);
         impactPool = new VfxPool(impactPrefab, maxImpactVfx, 2f, transform);
     }
+
+    private void OnEnable() => AngelSwarm.OnAnyKilled += DropMotes;
+    private void OnDisable() => AngelSwarm.OnAnyKilled -= DropMotes;
 
     private void OnDestroy()
     {
@@ -225,6 +246,32 @@ public class ProjectileSwarm : MonoBehaviour
         targetSlot = -1,
     });
 
+    // A small burst of XP motes where an angel fell; they scatter, then home on the player.
+    private void DropMotes(Vector3 at)
+    {
+        int n = MoteCount >= moteSoftCap ? 1 : Mathf.Max(1, motesPerKill);
+        float value = xpPerKill / n;
+        for (int i = 0; i < n; i++)
+        {
+            Vector3 dir = (UnityEngine.Random.onUnitSphere + Vector3.up * 0.6f).normalized;
+            bool spawned = Spawn(new Projectile
+            {
+                position = at,
+                direction = dir,
+                speed = UnityEngine.Random.Range(moteBurstSpeed.x, moteBurstSpeed.y),
+                lifetime = moteLifetime,
+                damage = value,
+                size = moteSize,
+                trail = moteTrailTime,
+                kind = KindXp,
+                targetSlot = -1,
+                curveEnd = moteScatterTime * UnityEngine.Random.Range(0.8f, 1.2f),
+            });
+            // Out of slots: grant the XP directly so it is never lost.
+            if (!spawned && PlayerExperience.Instance) PlayerExperience.Instance.AddXp(value);
+        }
+    }
+
     // Damage already on its way to an angel (orbs homing on it), so volleys can skip angels
     // that are as good as dead instead of piling more orbs onto them.
     public float IncomingDamage(int angelSlot) =>
@@ -253,6 +300,7 @@ public class ProjectileSwarm : MonoBehaviour
         AliveCount++;
         if (p.kind == KindOrb) OrbCount++;
         else if (p.kind == KindAngelShot) ShotCount++;
+        else if (p.kind == KindXp) MoteCount++;
         return true;
     }
 
@@ -262,6 +310,7 @@ public class ProjectileSwarm : MonoBehaviour
         if (p.kind == KindFree) return;
         if (p.kind == KindOrb) OrbCount--;
         else if (p.kind == KindAngelShot) ShotCount--;
+        else if (p.kind == KindXp) MoteCount--;
         p.kind = KindFree;
         projectiles[slot] = p;
         freeSlots.Push(slot);
@@ -328,6 +377,12 @@ public class ProjectileSwarm : MonoBehaviour
             incoming = incoming.IsCreated ? incoming : noIncoming,
             retargetRange = retargetRange,
             seekRange = seekRange,
+            hasPlayer = player != null && !player.Health.IsDead,
+            playerAim = player != null ? (float3)player.AimPoint : float3.zero,
+            moteDrag = moteDrag,
+            moteAcceleration = moteAcceleration,
+            moteMaxSpeed = moteMaxSpeed,
+            motePickupRadius = motePickupRadius,
             dt = dt,
             events = events.AsParallelWriter(),
         }.Schedule(count, 64, castHandle);
@@ -373,6 +428,14 @@ public class ProjectileSwarm : MonoBehaviour
                 case HitType.HitWorld:
                     SpawnFlash(e.point, -e.direction, flashSize);
                     break;
+                case HitType.Collect:
+                    if (PlayerExperience.Instance) PlayerExperience.Instance.AddXp(e.damage);
+                    if (Time.time >= nextCollectFlashTime)
+                    {
+                        nextCollectFlashTime = Time.time + 0.05f;
+                        SpawnFlash(e.point, -e.direction, flashSize * 0.35f);
+                    }
+                    break;
                 case HitType.Expire:
                     if (e.kind == KindOrb) SpawnFlash(e.point, -e.direction, flashSize * 0.6f);
                     break;
@@ -412,7 +475,7 @@ public class ProjectileSwarm : MonoBehaviour
         smoothedMs = Mathf.Lerp(smoothedMs, Time.unscaledDeltaTime * 1000f, 0.05f);
         int angelCount = AngelSwarm.Instance ? AngelSwarm.Instance.AliveCount : 0;
         GUI.Label(new Rect(Screen.width * 0.5f - 230, Screen.height - 30, 460, 22),
-            $"angels {angelCount}   orbs {OrbCount}   angel shots {ShotCount}   total bolts {AliveCount}   {smoothedMs:0.0} ms");
+            $"angels {angelCount}   orbs {OrbCount}   angel shots {ShotCount}   motes {MoteCount}   total bolts {AliveCount}   {smoothedMs:0.0} ms");
         GUI.Label(new Rect(Screen.width * 0.5f - 230, Screen.height - 52, 460, 22),
             $"orb hits {OrbHitsAngel}   world {OrbHitsWorld}   expired {OrbsExpired}");
     }
@@ -436,7 +499,7 @@ public class ProjectileSwarm : MonoBehaviour
             for (int i = 0; i < projectiles.Length; i++)
             {
                 int k = projectiles[i].kind;
-                if (k == KindOrb || k == KindAngelShot || k == KindFlash) alive.Add(i);
+                if (k != KindFree) alive.Add(i);
             }
         }
     }
@@ -453,8 +516,8 @@ public class ProjectileSwarm : MonoBehaviour
         public void Execute(int i)
         {
             var p = projectiles[alive[i]];
-            // Flashes don't collide: a zero-length cast far away costs almost nothing.
-            float dist = p.kind == KindFlash ? 0f : p.speed * dt;
+            // Flashes and motes don't collide: a zero-length cast costs almost nothing.
+            float dist = p.kind == KindFlash || p.kind == KindXp ? 0f : p.speed * dt;
             casts[i] = new SpherecastCommand(p.position, math.max(0.01f, p.castRadius), p.direction, query, dist);
         }
     }
@@ -472,6 +535,9 @@ public class ProjectileSwarm : MonoBehaviour
         [ReadOnly] public NativeArray<float> incoming;
         public float cellSize, angelRadius, orbHitRadius, orbTurnSpeed, retargetRange, seekRange, dt;
         public float3 aimOffset;
+        public bool hasPlayer;
+        public float3 playerAim;
+        public float moteDrag, moteAcceleration, moteMaxSpeed, motePickupRadius;
         public NativeQueue<HitEvent>.ParallelWriter events;
 
         public void Execute(int i)
@@ -488,6 +554,8 @@ public class ProjectileSwarm : MonoBehaviour
             }
 
             if (p.age > p.lifetime) { Emit(HitType.Expire, slot, ref p, p.position); return; }
+
+            if (p.kind == KindXp) { UpdateMote(slot, ref p); return; }
 
             float step = p.speed * dt;
 
@@ -603,6 +671,31 @@ public class ProjectileSwarm : MonoBehaviour
             projectiles[slot] = p;
         }
 
+        // Scatter outward with drag, then accelerate onto the player, turning harder the longer it flies.
+        private void UpdateMote(int slot, ref Projectile p)
+        {
+            if (p.age >= p.curveEnd && hasPlayer)
+            {
+                float3 to = playerAim - p.position;
+                float dist = math.length(to);
+                if (dist <= motePickupRadius + p.speed * dt)
+                {
+                    Emit(HitType.Collect, slot, ref p, playerAim);
+                    return;
+                }
+                float3 dir = to / math.max(dist, 1e-4f);
+                float turn = math.saturate((5f + (p.age - p.curveEnd) * 15f) * dt);
+                p.direction = math.normalizesafe(math.lerp(p.direction, dir, turn), dir);
+                p.speed = math.min(moteMaxSpeed, p.speed + moteAcceleration * dt);
+            }
+            else
+            {
+                p.speed *= math.exp(-moteDrag * dt);
+            }
+            p.position += p.direction * p.speed * dt;
+            projectiles[slot] = p;
+        }
+
         // Nearest angel to the orb (optionally only ahead of it), preferring ones not already covered by incoming damage.
         private bool FindRetarget(float3 pos, float3 dir, float range, bool aheadOnly, out int best)
         {
@@ -624,7 +717,7 @@ public class ProjectileSwarm : MonoBehaviour
                     float d2 = math.lengthsq(to);
                     if (d2 > range2) continue;
                     float ahead = math.dot(to, dir);
-                    if (aheadOnly && ahead < math.sqrt(d2) * 0.5f) continue; // within a ~60° cone
+                    if (aheadOnly && ahead < math.sqrt(d2) * 0.5f) continue; // within a ~60 degree cone
                     float score = d2;
                     if (ahead < 0f) score *= 3f;                           // behind: costly turn
                     if (j < incoming.Length && incoming[j] >= a.health) score *= 4f;   // already doomed

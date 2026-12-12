@@ -22,6 +22,7 @@ public class PlayerHealth : MonoBehaviour
     {
         col = GetComponent<Collider>();
         Health = maxHealth;
+        if (!GetComponent<PlayerExperience>()) gameObject.AddComponent<PlayerExperience>();
     }
 
     public void TakeDamage(float amount)
