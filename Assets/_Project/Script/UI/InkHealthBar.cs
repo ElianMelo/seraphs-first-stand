@@ -7,7 +7,7 @@ public class InkHealthBar : MaskableGraphic
 {
     [Range(0f, 1f)] public float fill = 1f;
     [Range(0f, 1f)] public float ghostFill = 1f;
-    public Color fillColor = new(0.62f, 0.2f, 0.12f, 0.85f);
+    public Color fillColor = new(0.95f, 0.55f, 0.42f, 0.95f);
 
     public void Refresh() => SetVerticesDirty();
 

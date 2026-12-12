@@ -2,13 +2,20 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
 
-// Drives the notebook-style HUD: scan circle, lock marker, health scale, wave and kill notes.
+// Drives the HUD: scan circle, lock marker, health scale, wave and kill notes. Styled like
+// Leonardo's chalk studies on dark prepared paper: warm white and sanguine strokes over soft dark
+// scrims, so text keeps its contrast whatever sky or swarm is behind it.
 public class DaVinciHUD : MonoBehaviour
 {
-    [Header("Font")]
-    [Tooltip("Optional. If empty, the first installed cursive OS font from the list below is used.")]
+    [Header("Fonts")]
+    [Tooltip("Hand-lettered display font for large titles. If empty, the first installed OS font from the list is used.")]
     public Font font;
     public string[] osFontPreference = { "Segoe Script", "Lucida Handwriting", "Ink Free", "Brush Script MT" };
+    [Tooltip("Readable serif for small text and numbers. If empty, the first installed OS font from the list is used.")]
+    public Font bodyFont;
+    public string[] osBodyFontPreference = { "Palatino Linotype", "Constantia", "Book Antiqua", "Georgia" };
+    [Tooltip("Texts that use the display font; every other text uses the body font.")]
+    public Text[] displayTexts;
 
     [Header("Parts")]
     public RectTransform canvasRect;
@@ -23,9 +30,14 @@ public class DaVinciHUD : MonoBehaviour
     public Text hintText;
     public CanvasGroup gameOverGroup;
     public RawImage vignette;
+    [Tooltip("Soft dark backings behind the corner notes.")]
+    public RawImage[] scrims;
+    public RawImage bannerScrim;
+    public RawImage hintScrim;
 
     [Header("Look")]
     public Color vignetteColor = new(0.33f, 0.21f, 0.1f, 0.18f);
+    public Color scrimColor = new(0.07f, 0.055f, 0.045f, 0.62f);
     public Color damageColor = new(0.6f, 0.12f, 0.06f, 0.75f);
     public int maxRimMarkers = 8;
 
@@ -49,19 +61,34 @@ public class DaVinciHUD : MonoBehaviour
     {
         ApplyFont();
         if (vignette) vignette.texture = ParchmentTextures.Vignette(256);
+        var scrimTex = ParchmentTextures.Scrim(128, 64);
+        foreach (var s in scrims) Backing(s, scrimTex, scrimColor.a);
+        Backing(bannerScrim, scrimTex, 0f);
+        Backing(hintScrim, scrimTex, 0f);
+    }
+
+    private void Backing(RawImage img, Texture tex, float alpha)
+    {
+        if (!img) return;
+        img.texture = tex;
+        img.color = Fade(scrimColor, alpha);
     }
 
     private void ApplyFont()
     {
-        if (!font)
-        {
-            var installed = Font.GetOSInstalledFontNames();
-            string pick = osFontPreference.FirstOrDefault(f => installed.Contains(f));
-            font = pick != null
-                ? Font.CreateDynamicFontFromOSFont(pick, 32)
-                : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        }
-        foreach (var t in GetComponentsInChildren<Text>(true)) t.font = font;
+        if (!font) font = OsFont(osFontPreference);
+        if (!bodyFont) bodyFont = OsFont(osBodyFontPreference);
+        foreach (var t in GetComponentsInChildren<Text>(true))
+            t.font = displayTexts.Contains(t) ? font : bodyFont;
+    }
+
+    private static Font OsFont(string[] preference)
+    {
+        var installed = Font.GetOSInstalledFontNames();
+        string pick = preference.FirstOrDefault(f => installed.Contains(f));
+        return pick != null
+            ? Font.CreateDynamicFontFromOSFont(pick, 32)
+            : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
     }
 
     private void Start()
@@ -143,7 +170,7 @@ public class DaVinciHUD : MonoBehaviour
             targetMarker.size = Mathf.Clamp(projected, 36f, 240f);
             reticle.lockOffset = offset;
         }
-        targetMarker.color = Fade(targetMarker.color, lockAmount * 0.8f);
+        targetMarker.color = Fade(targetMarker.color, lockAmount);
         targetMarker.Refresh();
 
         // Chevrons for angels that are not inside the circle.
@@ -168,7 +195,9 @@ public class DaVinciHUD : MonoBehaviour
         {
             if (attack.IsFiring) hintTime = Mathf.Max(hintTime, 6f);
             hintTime += dt;
-            hintText.color = Fade(hintText.color, Mathf.Clamp01(1f - (hintTime - 6f) / 1.5f) * 0.8f);
+            float hintA = Mathf.Clamp01(1f - (hintTime - 6f) / 1.5f);
+            hintText.color = Fade(hintText.color, hintA);
+            if (hintScrim) hintScrim.color = Fade(scrimColor, scrimColor.a * 0.8f * hintA);
         }
     }
 
@@ -192,7 +221,8 @@ public class DaVinciHUD : MonoBehaviour
         // fade in 0.6s, hold, fade out by 3.2s
         float a = Mathf.Clamp01(bannerTime / 0.6f) * Mathf.Clamp01((3.2f - bannerTime) / 0.8f);
         bannerText.color = Fade(bannerText.color, a);
-        bannerSubText.color = Fade(bannerSubText.color, a * 0.8f);
+        bannerSubText.color = Fade(bannerSubText.color, a);
+        if (bannerScrim) bannerScrim.color = Fade(scrimColor, scrimColor.a * a);
     }
 
     private void UpdateEffects(float dt)
@@ -203,7 +233,7 @@ public class DaVinciHUD : MonoBehaviour
         bool dead = health && health.IsDead;
         gameOverAlpha = Mathf.MoveTowards(gameOverAlpha, dead ? 1f : 0f, dt * 0.8f);
         gameOverGroup.alpha = gameOverAlpha;
-        reticle.color = Fade(reticle.color, dead ? 0.25f : 0.7f);
+        reticle.color = Fade(reticle.color, dead ? 0.3f : 0.9f);
     }
 
     private static Color Fade(Color c, float a) => new(c.r, c.g, c.b, a);

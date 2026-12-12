@@ -8,8 +8,8 @@ using UnityEngine.UI;
 public class InkReticle : MaskableGraphic
 {
     public float radius = 270f;
-    public float strokeWidth = 1.3f;
-    public Color accentColor = new(0.62f, 0.2f, 0.12f, 0.9f);
+    public float strokeWidth = 1.6f;
+    public Color accentColor = new(0.95f, 0.55f, 0.42f, 1f);
 
     [HideInInspector] public float lockAmount;
     [HideInInspector] public float firePulse;
