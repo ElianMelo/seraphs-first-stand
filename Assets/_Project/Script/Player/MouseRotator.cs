@@ -18,6 +18,11 @@ public class MouseRotator : MonoBehaviour
     private float initialRotationPower;
 
     public float speed = 1f;
+
+    [Header("Pitch (negative looks up)")]
+    public float startPitch = -22f;
+    public float minPitch = -65f;
+    public float maxPitch = 12f;
     // public Transform playerTransform;
 
     public static MouseRotator Instance;
@@ -30,6 +35,8 @@ public class MouseRotator : MonoBehaviour
     private void Start()
     {
         initialRotationPower = rotationPower;
+        var start = transform.eulerAngles;
+        transform.rotation = Quaternion.Euler(startPitch, start.y, 0f);
         Cursor.lockState = CursorLockMode.Locked;
     }
 
@@ -70,14 +77,8 @@ public class MouseRotator : MonoBehaviour
         var angle = transform.localEulerAngles.x;
 
         //Clamp the Up/Down rotation
-        if (angle > 180 && angle < 340)
-        {
-            angles.x = 340;
-        }
-        else if (angle < 180 && angle > 40)
-        {
-            angles.x = 40;
-        }
+        float signed = angle > 180f ? angle - 360f : angle;
+        angles.x = Mathf.Clamp(signed, minPitch, maxPitch);
 
 
         transform.localEulerAngles = angles;

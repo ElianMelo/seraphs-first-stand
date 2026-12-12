@@ -19489,6 +19489,9 @@ MonoBehaviour:
   speed: 15
   turnSpeed: 6
   curveDuration: 0.6
+  lifetime: 9
+  damage: 1
+  castRadius: 0.3
   impactPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
   hitRadius: 1.5
   impactLifetime: 2
