@@ -3,7 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 
 // Sets up the data-oriented swarm: bolt material, AngelSwarm + ProjectileSwarm in SampleScene,
-// tuning for ~500 angels / ~2000 projectiles, and strips the deleted per-object scripts from
+// a wave ramp that reaches ~500 angels / ~2000 projectiles by wave 12, and strips the deleted per-object scripts from
 // the old prefabs. Safe to re-run.
 public static class BuildSwarm
 {
@@ -58,11 +58,10 @@ public static class BuildSwarm
         {
             spawner.spawnHeight = new Vector2(45f, 90f);
             spawner.spawnRadius = new Vector2(80f, 140f);
-            spawner.baseCount = 500;
-            spawner.countPerWave = 50;
-            spawner.spawnRate = 120f;
-            spawner.maxAlive = 550;
-            spawner.nextWaveAt = 0;
+            spawner.startWave = 1;
+            spawner.lateGameWave = 12;
+            spawner.angelCount = new Vector2Int(6, 500);
+            spawner.nextWaveRemaining = 0.1f;
             EditorUtility.SetDirty(spawner);
         }
         else log.Append("no EnemySpawner in scene; ");

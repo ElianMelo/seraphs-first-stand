@@ -23,10 +23,9 @@ public class DaVinciHUD : MonoBehaviour
     public Text hintText;
     public CanvasGroup gameOverGroup;
     public RawImage vignette;
-    public RawImage[] parchmentPanels;
 
     [Header("Look")]
-    public Color vignetteColor = new(0.33f, 0.21f, 0.1f, 0.45f);
+    public Color vignetteColor = new(0.33f, 0.21f, 0.1f, 0.18f);
     public Color damageColor = new(0.6f, 0.12f, 0.06f, 0.75f);
     public int maxRimMarkers = 8;
 
@@ -50,8 +49,6 @@ public class DaVinciHUD : MonoBehaviour
     {
         ApplyFont();
         if (vignette) vignette.texture = ParchmentTextures.Vignette(256);
-        for (int i = 0; i < parchmentPanels.Length; i++)
-            parchmentPanels[i].texture = ParchmentTextures.Panel(256, 96, i + 1);
     }
 
     private void ApplyFont()
@@ -143,10 +140,10 @@ public class DaVinciHUD : MonoBehaviour
             // Fit the brackets around the angel's projected size.
             Vector3 edge = cam.WorldToScreenPoint(targetAim + cam.transform.up * angels.Radius);
             float projected = Mathf.Abs(edge.y - sp.y) * 2.4f * scale;
-            targetMarker.size = Mathf.Clamp(projected, 50f, 320f);
+            targetMarker.size = Mathf.Clamp(projected, 36f, 240f);
             reticle.lockOffset = offset;
         }
-        targetMarker.color = Fade(targetMarker.color, lockAmount * 0.95f);
+        targetMarker.color = Fade(targetMarker.color, lockAmount * 0.8f);
         targetMarker.Refresh();
 
         // Chevrons for angels that are not inside the circle.
@@ -206,7 +203,7 @@ public class DaVinciHUD : MonoBehaviour
         bool dead = health && health.IsDead;
         gameOverAlpha = Mathf.MoveTowards(gameOverAlpha, dead ? 1f : 0f, dt * 0.8f);
         gameOverGroup.alpha = gameOverAlpha;
-        reticle.color = Fade(reticle.color, dead ? 0.3f : 0.9f);
+        reticle.color = Fade(reticle.color, dead ? 0.25f : 0.7f);
     }
 
     private static Color Fade(Color c, float a) => new(c.r, c.g, c.b, a);
