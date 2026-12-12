@@ -34,6 +34,10 @@ public class ProjectileSwarm : MonoBehaviour
     public float orbCastRadius = 0.06f;
     [Tooltip("Homing orbs count as a hit once this close to the target's centre.")]
     public float orbHitRadius = 1.2f;
+    [Tooltip("When an orb's target dies, it re-homes onto the best angel within this many metres.")]
+    public float retargetRange = 18f;
+    [Tooltip("Orbs flying without a target home onto an angel that comes within this many metres ahead of them.")]
+    public float seekRange = 9f;
 
     [Header("Angel shot")]
     public float shotSpeed = 18f;
@@ -59,6 +63,10 @@ public class ProjectileSwarm : MonoBehaviour
     public int AliveCount { get; private set; }
     public int OrbCount { get; private set; }
     public int ShotCount { get; private set; }
+    // Running totals of how orbs ended, for the F3 overlay and debugging.
+    public int OrbHitsAngel { get; private set; }
+    public int OrbHitsWorld { get; private set; }
+    public int OrbsExpired { get; private set; }
 
     public struct Projectile
     {
@@ -77,6 +85,7 @@ public class ProjectileSwarm : MonoBehaviour
         public int targetSlot;
         public int targetGeneration;
         public int locked;
+        public float curveEnd; // orb curves smoothly until this age, then homes straight in
     }
 
     // Matches the Bolt struct in SwarmBolt.shader (12 floats).
@@ -121,6 +130,8 @@ public class ProjectileSwarm : MonoBehaviour
     private int playerCollidersFrame = -1000;
     private float nextImpactTime, nextPlayerImpactTime;
     private NativeArray<AngelSwarm.Angel> noAngels;
+    private NativeArray<float> incoming;   // damage of orbs currently homing on each angel slot
+    private NativeArray<float> noIncoming;
     private NativeParallelMultiHashMap<int, int> noGrid;
     private const int MaxHits = 2;
     private static readonly int BoltsId = Shader.PropertyToID("_Bolts");
@@ -139,6 +150,7 @@ public class ProjectileSwarm : MonoBehaviour
         gpuBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, sizeof(float) * 12);
         noAngels = new NativeArray<AngelSwarm.Angel>(1, Allocator.Persistent);
         noGrid = new NativeParallelMultiHashMap<int, int>(1, Allocator.Persistent);
+        noIncoming = new NativeArray<float>(1, Allocator.Persistent);
         props = new MaterialPropertyBlock();
         for (int i = capacity - 1; i >= 0; i--) freeSlots.Push(i);
         impactPool = new VfxPool(impactPrefab, maxImpactVfx, 2f, transform);
@@ -157,6 +169,8 @@ public class ProjectileSwarm : MonoBehaviour
         if (gpuCount.IsCreated) gpuCount.Dispose();
         if (noAngels.IsCreated) noAngels.Dispose();
         if (noGrid.IsCreated) noGrid.Dispose();
+        if (noIncoming.IsCreated) noIncoming.Dispose();
+        if (incoming.IsCreated) incoming.Dispose();
         gpuBuffer?.Release();
     }
 
@@ -183,6 +197,7 @@ public class ProjectileSwarm : MonoBehaviour
             kind = KindOrb,
             targetSlot = target.Slot,
             targetGeneration = target.Generation,
+            curveEnd = orbCurveDuration,
         });
     }
 
@@ -209,6 +224,23 @@ public class ProjectileSwarm : MonoBehaviour
         kind = KindFlash,
         targetSlot = -1,
     });
+
+    // Damage already on its way to an angel (orbs homing on it), so volleys can skip angels
+    // that are as good as dead instead of piling more orbs onto them.
+    public float IncomingDamage(int angelSlot) =>
+        incoming.IsCreated && angelSlot >= 0 && angelSlot < incoming.Length ? incoming[angelSlot] : 0f;
+
+    public void CommitDamage(int angelSlot, float amount)
+    {
+        if (incoming.IsCreated && angelSlot >= 0 && angelSlot < incoming.Length) incoming[angelSlot] += amount;
+    }
+
+    private void EnsureIncoming(AngelSwarm angels)
+    {
+        if (!angels || (incoming.IsCreated && incoming.Length == angels.Capacity)) return;
+        if (incoming.IsCreated) incoming.Dispose();
+        incoming = new NativeArray<float>(angels.Capacity, Allocator.Persistent);
+    }
 
     private bool Spawn(Projectile p)
     {
@@ -248,7 +280,12 @@ public class ProjectileSwarm : MonoBehaviour
             while (angels.FireRequests.TryDequeue(out var req))
                 SpawnAngelShot(req.origin, req.target);
 
-        if (AliveCount == 0) return;
+        EnsureIncoming(angels);
+        if (AliveCount == 0)
+        {
+            if (incoming.IsCreated) new ClearJob { values = incoming }.Run();
+            return;
+        }
 
         float dt = Time.deltaTime;
         if (player != null && Time.frameCount - playerCollidersFrame > 60)
@@ -288,13 +325,18 @@ public class ProjectileSwarm : MonoBehaviour
             aimOffset = angels ? angels.AimOffset : float3.zero,
             orbHitRadius = orbHitRadius,
             orbTurnSpeed = orbTurnSpeed,
-            orbCurveDuration = orbCurveDuration,
+            incoming = incoming.IsCreated ? incoming : noIncoming,
+            retargetRange = retargetRange,
+            seekRange = seekRange,
             dt = dt,
             events = events.AsParallelWriter(),
         }.Schedule(count, 64, castHandle);
         job.Complete();
 
         ProcessEvents(angels, player);
+
+        if (incoming.IsCreated)
+            new IncomingJob { projectiles = projectiles, incoming = incoming }.Run();
     }
 
     private void ProcessEvents(AngelSwarm angels, SwarmPlayer player)
@@ -302,6 +344,12 @@ public class ProjectileSwarm : MonoBehaviour
         while (events.TryDequeue(out var e))
         {
             Free(e.slot);
+            if (e.kind == KindOrb)
+            {
+                if (e.type == HitType.HitAngel) OrbHitsAngel++;
+                else if (e.type == HitType.HitWorld) OrbHitsWorld++;
+                else if (e.type == HitType.Expire) OrbsExpired++;
+            }
             switch (e.type)
             {
                 case HitType.HitAngel:
@@ -365,6 +413,8 @@ public class ProjectileSwarm : MonoBehaviour
         int angelCount = AngelSwarm.Instance ? AngelSwarm.Instance.AliveCount : 0;
         GUI.Label(new Rect(Screen.width * 0.5f - 230, Screen.height - 30, 460, 22),
             $"angels {angelCount}   orbs {OrbCount}   angel shots {ShotCount}   total bolts {AliveCount}   {smoothedMs:0.0} ms");
+        GUI.Label(new Rect(Screen.width * 0.5f - 230, Screen.height - 52, 460, 22),
+            $"orb hits {OrbHitsAngel}   world {OrbHitsWorld}   expired {OrbsExpired}");
     }
 
     public void ClearAll()
@@ -419,7 +469,8 @@ public class ProjectileSwarm : MonoBehaviour
         [ReadOnly] public NativeArray<AngelSwarm.Angel> angels;
         [ReadOnly] public NativeParallelMultiHashMap<int, int> grid;
         public bool hasAngels;
-        public float cellSize, angelRadius, orbHitRadius, orbTurnSpeed, orbCurveDuration, dt;
+        [ReadOnly] public NativeArray<float> incoming;
+        public float cellSize, angelRadius, orbHitRadius, orbTurnSpeed, retargetRange, seekRange, dt;
         public float3 aimOffset;
         public NativeQueue<HitEvent>.ParallelWriter events;
 
@@ -478,9 +529,34 @@ public class ProjectileSwarm : MonoBehaviour
                 target = angels[p.targetSlot];
                 if (target.state == AngelSwarm.StateFree || target.generation != p.targetGeneration)
                 {
-                    homing = false; // target died mid-flight: carry on straight
-                    p.targetSlot = -1;
+                    // Target died mid-flight (usually to the rest of the volley): re-home onto
+                    // the best nearby angel, or carry on straight if there is none.
+                    if (hasAngels && FindRetarget(p.position, p.direction, retargetRange, false, out int newSlot))
+                    {
+                        target = angels[newSlot];
+                        p.targetSlot = newSlot;
+                        p.targetGeneration = target.generation;
+                        p.curveEnd = p.age + 0.3f;
+                        p.locked = 0;
+                    }
+                    else
+                    {
+                        homing = false;
+                        p.targetSlot = -1;
+                        p.aimPoint = p.position + p.direction * 500f;
+                    }
                 }
+            }
+
+            // Untargeted orbs (fired with nothing locked) pick up angels they pass close to.
+            if (!homing && hasAngels && FindRetarget(p.position, p.direction, seekRange, true, out int seekSlot))
+            {
+                target = angels[seekSlot];
+                homing = true;
+                p.targetSlot = seekSlot;
+                p.targetGeneration = target.generation;
+                p.curveEnd = p.age + 0.25f;
+                p.locked = 0;
             }
 
             float3 destination = homing ? target.position + math.mul(target.rotation, aimOffset) : p.aimPoint;
@@ -497,7 +573,7 @@ public class ProjectileSwarm : MonoBehaviour
             if (p.locked == 0)
             {
                 float3 targetDir = distToTarget > 1e-4f ? toTarget / distToTarget : p.direction;
-                if (p.age < orbCurveDuration)
+                if (p.age < p.curveEnd)
                     p.direction = math.normalizesafe(math.lerp(p.direction, targetDir, math.saturate(orbTurnSpeed * dt)), targetDir);
                 else
                 {
@@ -525,6 +601,37 @@ public class ProjectileSwarm : MonoBehaviour
 
             p.position = next;
             projectiles[slot] = p;
+        }
+
+        // Nearest angel to the orb (optionally only ahead of it), preferring ones not already covered by incoming damage.
+        private bool FindRetarget(float3 pos, float3 dir, float range, bool aheadOnly, out int best)
+        {
+            best = -1;
+            float bestScore = float.MaxValue;
+            float range2 = range * range;
+            int reach = (int)math.ceil(range / cellSize);
+            int3 c = AngelSwarm.Cell(pos, cellSize);
+            for (int x = -reach; x <= reach; x++)
+            for (int y = -reach; y <= reach; y++)
+            for (int z = -reach; z <= reach; z++)
+            {
+                if (!grid.TryGetFirstValue(AngelSwarm.CellHash(c + new int3(x, y, z)), out int j, out var it)) continue;
+                do
+                {
+                    var a = angels[j];
+                    if (a.state == AngelSwarm.StateFree) continue;
+                    float3 to = a.position + math.mul(a.rotation, aimOffset) - pos;
+                    float d2 = math.lengthsq(to);
+                    if (d2 > range2) continue;
+                    float ahead = math.dot(to, dir);
+                    if (aheadOnly && ahead < math.sqrt(d2) * 0.5f) continue; // within a ~60° cone
+                    float score = d2;
+                    if (ahead < 0f) score *= 3f;                           // behind: costly turn
+                    if (j < incoming.Length && incoming[j] >= a.health) score *= 4f;   // already doomed
+                    if (score < bestScore) { bestScore = score; best = j; }
+                } while (grid.TryGetNextValue(out j, ref it));
+            }
+            return best >= 0;
         }
 
         private bool HitAnyAngel(float3 pos, float radius, out int slot, out int gen, out float3 point)
@@ -567,6 +674,31 @@ public class ProjectileSwarm : MonoBehaviour
                 direction = p.direction,
             });
             projectiles[slot] = p;
+        }
+    }
+
+    [BurstCompile]
+    private struct ClearJob : IJob
+    {
+        public NativeArray<float> values;
+        public void Execute() { for (int i = 0; i < values.Length; i++) values[i] = 0f; }
+    }
+
+    [BurstCompile]
+    private struct IncomingJob : IJob
+    {
+        [ReadOnly] public NativeArray<Projectile> projectiles;
+        public NativeArray<float> incoming;
+
+        public void Execute()
+        {
+            for (int i = 0; i < incoming.Length; i++) incoming[i] = 0f;
+            for (int i = 0; i < projectiles.Length; i++)
+            {
+                var p = projectiles[i];
+                if (p.kind == KindOrb && p.targetSlot >= 0 && p.targetSlot < incoming.Length)
+                    incoming[p.targetSlot] += p.damage;
+            }
         }
     }
 

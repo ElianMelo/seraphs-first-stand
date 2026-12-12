@@ -72,7 +72,7 @@ public static class BuildSwarm
         {
             attack.fireRate = 40f;
             attack.orbsPerVolley = 8;
-            attack.maxLockTargets = 16;
+            attack.maxLockTargets = 64;
             EditorUtility.SetDirty(attack);
         }
         else log.Append("no PlayerAttackController in scene; ");

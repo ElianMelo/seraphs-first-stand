@@ -891,6 +891,7 @@ MonoBehaviour:
   orbTrailTime: 0.12
   orbCastRadius: 0.06
   orbHitRadius: 1.2
+  retargetRange: 18
   shotSpeed: 18
   shotDamage: 1
   shotLifetime: 6
@@ -922,6 +923,8 @@ MonoBehaviour:
   capacity: 640
   visualPrefab: {fileID: 172751988293600224, guid: 5e2102f270efa394cb56b6b4b345ba2c, type: 3}
   castShadows: 0
+  lodDistance: 45
+  heavyMeshIndices: 30000
   maxHealth: 5
   descendSpeed: 2.5
   glideSpeed: 3.5
@@ -1461,7 +1464,8 @@ MonoBehaviour:
   autoFire: 0
   scanRadius: 0.2
   maxRange: 140
-  maxLockTargets: 16
+  maxLockTargets: 64
+  overkill: 1.25
 --- !u!114 &667580302
 MonoBehaviour:
   m_ObjectHideFlags: 0

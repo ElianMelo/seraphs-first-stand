@@ -19,8 +19,10 @@ public class PlayerAttackController : MonoBehaviour
     [Tooltip("Radius of the aim circle as a fraction of screen height.")]
     [Range(0.05f, 0.5f)] public float scanRadius = 0.25f;
     public float maxRange = 140f;
-    [Tooltip("How many angels in the circle a volley spreads its orbs across.")]
-    public int maxLockTargets = 16;
+    [Tooltip("How many angels in the circle (closest to centre first) a volley can spread its orbs across.")]
+    public int maxLockTargets = 64;
+    [Tooltip("An angel stops receiving new orbs once the damage already flying at it reaches its health times this.")]
+    public float overkill = 1.25f;
 
     public static PlayerAttackController Instance { get; private set; }
     public AngelHandle CurrentTarget { get; private set; } = AngelHandle.None;
@@ -29,7 +31,7 @@ public class PlayerAttackController : MonoBehaviour
 
     private Camera cam;
     private float cooldown;
-    private int volley;
+    private int lockCursor;
     private readonly List<(float dist, AngelHandle handle)> locks = new();
     private readonly RaycastHit[] aimHits = new RaycastHit[16];
 
@@ -107,10 +109,26 @@ public class PlayerAttackController : MonoBehaviour
         Vector3 origin = spawnPoint.position;
         for (int k = 0; k < orbsPerVolley; k++)
         {
-            var target = locks.Count > 0 ? locks[(volley * orbsPerVolley + k) % locks.Count].handle : AngelHandle.None;
-            swarm.SpawnOrb(origin + Random.insideUnitSphere * spawnJitter, target, aim);
+            var target = PickTarget(swarm);
+            if (swarm.SpawnOrb(origin + Random.insideUnitSphere * spawnJitter, target, aim) && !target.IsNone)
+                swarm.CommitDamage(target.Slot, swarm.orbDamage);
         }
-        volley++;
+    }
+
+    // Next locked angel (closest to centre first) that still needs damage. If every lock is
+    // already covered, keep cycling them; orbs whose target dies re-home in flight anyway.
+    private AngelHandle PickTarget(ProjectileSwarm swarm)
+    {
+        if (locks.Count == 0) return AngelHandle.None;
+        var angels = AngelSwarm.Instance;
+        for (int n = 0; n < locks.Count; n++)
+        {
+            var h = locks[n].handle;
+            if (!angels.IsAlive(h)) continue;
+            if (swarm.IncomingDamage(h.Slot) < angels.Angels[h.Slot].health * overkill) return h;
+        }
+        lockCursor = (lockCursor + 1) % locks.Count;
+        return locks[lockCursor].handle;
     }
 
     // Point under the screen centre, ignoring the player itself.
