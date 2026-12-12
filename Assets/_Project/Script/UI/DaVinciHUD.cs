@@ -44,6 +44,7 @@ public class DaVinciHUD : MonoBehaviour
     private float bannerTime = 99f;
     private float hintTime;
     private float gameOverAlpha;
+    private Vector3 targetAim;
 
     private void Awake()
     {
@@ -126,19 +127,21 @@ public class DaVinciHUD : MonoBehaviour
         float scale = canvasH / Screen.height;
         reticle.radius = attack.scanRadius * canvasH;
 
-        var target = attack.isActiveAndEnabled ? attack.CurrentTarget : null;
-        lockAmount = Mathf.MoveTowards(lockAmount, target ? 1f : 0f, dt * 6f);
+        var angels = AngelSwarm.Instance;
+        var target = attack.isActiveAndEnabled ? attack.CurrentTarget : AngelHandle.None;
+        bool locked = angels && angels.TryGetAimPoint(target, out targetAim);
+        lockAmount = Mathf.MoveTowards(lockAmount, locked ? 1f : 0f, dt * 6f);
         firePulse = attack.IsFiring ? Mathf.PingPong(Time.time * 14f, 1f) : Mathf.MoveTowards(firePulse, 0f, dt * 6f);
 
         Vector2 centre = new(Screen.width * 0.5f, Screen.height * 0.5f);
-        if (target)
+        if (locked)
         {
-            Vector3 sp = cam.WorldToScreenPoint(target.AimPoint);
+            Vector3 sp = cam.WorldToScreenPoint(targetAim);
             Vector2 offset = ((Vector2)sp - centre) * scale;
             targetMarker.rectTransform.anchoredPosition = offset;
             targetMarker.rectTransform.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(Time.time * 2f) * 8f);
             // Fit the brackets around the angel's projected size.
-            Vector3 edge = cam.WorldToScreenPoint(target.AimPoint + cam.transform.up * target.Radius);
+            Vector3 edge = cam.WorldToScreenPoint(targetAim + cam.transform.up * angels.Radius);
             float projected = Mathf.Abs(edge.y - sp.y) * 2.4f * scale;
             targetMarker.size = Mathf.Clamp(projected, 50f, 320f);
             reticle.lockOffset = offset;
@@ -149,10 +152,11 @@ public class DaVinciHUD : MonoBehaviour
         // Chevrons for angels that are not inside the circle.
         reticle.rimMarkerAngles.Clear();
         float radiusPx = attack.ScanRadiusPixels;
-        foreach (var enemy in EnemyController.Active)
+        for (int i = 0; angels && i < angels.Capacity; i++)
         {
             if (reticle.rimMarkerAngles.Count >= maxRimMarkers) break;
-            Vector3 sp = cam.WorldToScreenPoint(enemy.AimPoint);
+            if (!angels.IsAlive(i)) continue;
+            Vector3 sp = cam.WorldToScreenPoint(angels.AimPoint(i));
             Vector2 d = (Vector2)sp - centre;
             if (sp.z < 0f) d = -d;
             else if (d.magnitude <= radiusPx) continue;

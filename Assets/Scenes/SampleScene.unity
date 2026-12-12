@@ -850,6 +850,111 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1 &420651724
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 420651727}
+  - component: {fileID: 420651726}
+  - component: {fileID: 420651725}
+  m_Layer: 0
+  m_Name: SkySwarm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &420651725
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 420651724}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a398be30b5a28a14abb3a27e98810348, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ProjectileSwarm
+  capacity: 4096
+  boltMaterial: {fileID: 2100000, guid: a1e861bb2d9784c45b2a070ebd5f828c, type: 2}
+  orbSpeed: 15
+  orbTurnSpeed: 6
+  orbCurveDuration: 0.6
+  orbLifetime: 6
+  orbDamage: 0.35
+  orbSize: 0.22
+  orbTrailTime: 0.12
+  orbCastRadius: 0.06
+  orbHitRadius: 1.2
+  shotSpeed: 18
+  shotDamage: 1
+  shotLifetime: 6
+  shotSize: 0.3
+  shotTrailTime: 0.3
+  shotCastRadius: 0.3
+  worldMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  impactPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
+  maxImpactVfx: 12
+  impactInterval: 0.06
+  playerImpactInterval: 0.3
+  flashSize: 0.9
+  flashLifetime: 0.25
+  showStats: 0
+--- !u!114 &420651726
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 420651724}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 08f217907370b6b40a979a6cfe8c3eda, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::AngelSwarm
+  capacity: 640
+  visualPrefab: {fileID: 172751988293600224, guid: 5e2102f270efa394cb56b6b4b345ba2c, type: 3}
+  castShadows: 0
+  maxHealth: 5
+  descendSpeed: 2.5
+  glideSpeed: 3.5
+  moveSpeed: 6
+  turnSpeed: 4
+  hoverHeightRange: {x: 10, y: 28}
+  attackRange: 34
+  attackRangeScale: {x: 0.8, y: 2.2}
+  orbitSpeed: 2
+  separationRadius: 5
+  bobAmplitude: 0.4
+  bobFrequency: 1.3
+  fireInterval: 4
+  firstShotDelay: 0.8
+  aimSpread: 4
+  deathVfxPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
+  deathVfxScale: 2.5
+  maxDeathVfx: 24
+--- !u!4 &420651727
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 420651724}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &518393402
 GameObject:
   m_ObjectHideFlags: 0
@@ -1349,12 +1454,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9f691a8a627a53147bf2569c2c4f5d12, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PlayerAttackController
-  projectile: {fileID: 4686621748092309638, guid: 890d51f1af560ef419a006f7295e2565, type: 3}
   spawnPoint: {fileID: 993614018}
-  fireRate: 7
+  fireRate: 40
+  orbsPerVolley: 8
   spawnJitter: 1
+  autoFire: 0
   scanRadius: 0.2
   maxRange: 140
+  maxLockTargets: 16
 --- !u!114 &667580302
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1813,16 +1920,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ec49aafad7ae825479e60d48f4c4fb09, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemySpawner
-  angelPrefab: {fileID: 3532254758213308221, guid: 5e2102f270efa394cb56b6b4b345ba2c, type: 3}
   player: {fileID: 667580296}
-  spawnHeight: {x: 45, y: 70}
-  spawnRadius: {x: 80, y: 110}
-  baseCount: 3
-  countPerWave: 2
-  spawnInterval: 2
-  maxAlive: 8
+  spawnHeight: {x: 45, y: 90}
+  spawnRadius: {x: 80, y: 140}
+  baseCount: 500
+  countPerWave: 50
+  spawnRate: 120
+  maxAlive: 550
   firstWaveDelay: 1
   timeBetweenWaves: 4
+  nextWaveAt: 0
 --- !u!4 &1238999174
 Transform:
   m_ObjectHideFlags: 0
@@ -2893,3 +3000,4 @@ SceneRoots:
   - {fileID: 667580296}
   - {fileID: 1238999174}
   - {fileID: 185275763}
+  - {fileID: 420651727}

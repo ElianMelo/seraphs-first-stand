@@ -13,9 +13,11 @@ public class PrismaticFlashLight : MonoBehaviour
     private float startTime;
     private float hueOffset;
 
-    private void Awake()
+    // OnEnable rather than Awake so pooled impacts flash again each time they are reused.
+    private void OnEnable()
     {
-        lightSource = GetComponent<Light>();
+        if (!lightSource) lightSource = GetComponent<Light>();
+        lightSource.enabled = true;
         startTime = Time.time;
         hueOffset = Random.value;
     }
@@ -26,7 +28,6 @@ public class PrismaticFlashLight : MonoBehaviour
         if (t >= 1f)
         {
             lightSource.enabled = false;
-            enabled = false;
             return;
         }
         float fade = 1f - t;

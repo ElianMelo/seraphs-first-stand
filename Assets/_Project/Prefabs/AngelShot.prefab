@@ -12,7 +12,6 @@ GameObject:
   - component: {fileID: 1905572781982710597}
   - component: {fileID: 6420401579765312093}
   - component: {fileID: 4648365248521401750}
-  - component: {fileID: 6315353703360686672}
   m_Layer: 0
   m_Name: AngelShot
   m_TagString: Untagged
@@ -212,24 +211,6 @@ TrailRenderer:
   m_Autodestruct: 0
   m_Emitting: 1
   m_ApplyActiveColorSpace: 1
---- !u!114 &6315353703360686672
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 6397241828012572613}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 59d300bde992c5345b3f2f3a2d235357, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyProjectile
-  speed: 18
-  damage: 5
-  radius: 0.35
-  lifetime: 6
-  impactPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
-  impactScale: 0.6
 --- !u!1 &8461929410419415817
 GameObject:
   m_ObjectHideFlags: 0

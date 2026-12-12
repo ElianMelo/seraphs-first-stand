@@ -19366,7 +19366,6 @@ GameObject:
   - component: {fileID: 5518844491456076647}
   - component: {fileID: 5119029256085062995}
   - component: {fileID: 7591512882019570065}
-  - component: {fileID: 3784450779628579056}
   - component: {fileID: 1683622326136364676}
   - component: {fileID: 3582208085045927405}
   m_Layer: 0
@@ -19474,28 +19473,6 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.5
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &3784450779628579056
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 4686621748092309638}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: af341ea79cd1c76488353228c3216d8c, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::ProjectileController
-  speed: 15
-  turnSpeed: 6
-  curveDuration: 0.6
-  lifetime: 9
-  damage: 1
-  castRadius: 0.3
-  impactPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
-  hitRadius: 1.5
-  impactLifetime: 2
-  trailFadeTime: 0.7
 --- !u!54 &1683622326136364676
 Rigidbody:
   m_ObjectHideFlags: 0

@@ -167,7 +167,6 @@ GameObject:
   m_Component:
   - component: {fileID: 1350851196393093265}
   - component: {fileID: 2759010185565510287}
-  - component: {fileID: 3532254758213308221}
   m_Layer: 7
   m_Name: Angel
   m_TagString: Enemy
@@ -213,36 +212,6 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 1.8854119
   m_Center: {x: -0.10482097, y: -0.022882462, z: -0.077255964}
---- !u!114 &3532254758213308221
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 172751988293600224}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 9829f47dbd30ea446b6363891abab8ef, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyController
-  maxHealth: 5
-  descendSpeed: 2.5
-  glideSpeed: 3.5
-  moveSpeed: 6
-  turnSpeed: 4
-  hoverHeightRange: {x: 10, y: 18}
-  attackRange: 24
-  orbitSpeed: 2
-  separationRadius: 5
-  bobAmplitude: 0.4
-  bobFrequency: 1.3
-  projectilePrefab: {fileID: 6315353703360686672, guid: 6fdd095198368b149b58b8717a2e406a, type: 3}
-  muzzle: {fileID: 5872286609825508212}
-  fireInterval: 2.8
-  firstShotDelay: 0.8
-  aimSpread: 1.8
-  deathVfxPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
-  deathVfxScale: 2.5
 --- !u!1 &226056485645773333
 GameObject:
   m_ObjectHideFlags: 0
