@@ -71,6 +71,7 @@ Shader "Seraph/PrismaticParticle"
                 float r = length(c);
                 float mask;
                 float centre; // 1 at the hottest part of the shape
+                float angleHue = 0.0;
 
                 if (_Shape < 0.5)
                 {
@@ -91,6 +92,7 @@ Shader "Seraph/PrismaticParticle"
                     float d = (r - _RingRadius) / _RingWidth;
                     mask = exp(-d * d) + 0.15 * pow(saturate(1.0 - r), 2.0);
                     centre = exp(-d * d * 4.0);
+                    angleHue = atan2(c.y, c.x) / 6.2831853; // rainbow around the ring
                 }
                 else
                 {
@@ -100,7 +102,7 @@ Shader "Seraph/PrismaticParticle"
                     centre = pow(across, 6.0);
                 }
 
-                float hue = i.uv.x * _RainbowTiling - _Time.y * _HueSpeed + r * 0.5;
+                float hue = i.uv.x * _RainbowTiling - _Time.y * _HueSpeed + r * 0.5 + angleHue;
                 float3 rainbow = PrismRainbow(hue);
                 float3 col = lerp(i.color.rgb, rainbow * max(i.color.rgb, 0.35), _RainbowAmount);
                 col = lerp(col, 1.0, saturate(centre * _WhiteCore));

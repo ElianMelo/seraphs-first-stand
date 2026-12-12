@@ -19489,6 +19489,10 @@ MonoBehaviour:
   speed: 15
   turnSpeed: 6
   curveDuration: 0.6
+  impactPrefab: {fileID: 5155937734582748853, guid: eb2e60a8c5f6eaa4bb731415b3c1a3ee, type: 3}
+  hitRadius: 1.5
+  impactLifetime: 2
+  trailFadeTime: 0.7
 --- !u!54 &1683622326136364676
 Rigidbody:
   m_ObjectHideFlags: 0
